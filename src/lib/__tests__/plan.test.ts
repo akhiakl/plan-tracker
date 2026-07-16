@@ -1,19 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { PLAN_START, TREK_DATE } from "@/data/plan-config";
+import { MEAL_WEEKS, TRACKING_START, TREK_DATE } from "@/data/plan-config";
 import {
+  canEditDay,
   daysUntilTrek,
   generatePlan,
   mealWeekFor,
+  taskDate,
   weekNumberFor,
 } from "@/lib/plan";
 
 describe("generatePlan", () => {
   const plan = generatePlan();
 
-  it("spans from plan start through trek day inclusive", () => {
-    expect(plan[0].date).toBe(PLAN_START);
+  it("spans from tracking start through trek day inclusive", () => {
+    expect(plan[0].date).toBe(TRACKING_START);
     expect(plan[plan.length - 1].date).toBe(TREK_DATE);
-    expect(plan).toHaveLength(34); // Jul 13 → Aug 15, 2026
+    expect(plan).toHaveLength(32); // Jul 15 → Aug 15, 2026
+  });
+
+  it("omits days before tracking start — they were never trackable", () => {
+    expect(plan.some((d) => d.date < TRACKING_START)).toBe(false);
   });
 
   it("gives every day at least one task — no empty cells", () => {
@@ -23,7 +29,7 @@ describe("generatePlan", () => {
   });
 
   it("builds Monday as a travel day with prep and walk", () => {
-    const monday = plan.find((d) => d.date === "2026-07-13")!;
+    const monday = plan.find((d) => d.date === "2026-07-20")!;
     expect(monday.title).toBe("Travel Day");
     const types = monday.tasks.map((t) => t.type);
     expect(types).toContain("travel");
@@ -59,17 +65,42 @@ describe("generatePlan", () => {
     }
   });
 
-  it("alternates meal weeks A/B and uses the right lunches", () => {
-    expect(mealWeekFor(1)).toBe("A");
-    expect(mealWeekFor(2)).toBe("B");
-    const week1Tuesday = plan.find((d) => d.date === "2026-07-14")!;
-    expect(
-      week1Tuesday.tasks.some((t) => t.label.includes("Dal + Rice")),
-    ).toBe(true);
+  it("rotates meal weeks A → B → C → D → A and uses the right lunches", () => {
+    expect([1, 2, 3, 4, 5].map(mealWeekFor)).toEqual(["A", "B", "C", "D", "A"]);
     const week2Tuesday = plan.find((d) => d.date === "2026-07-21")!;
     expect(
       week2Tuesday.tasks.some((t) => t.label.includes("Chicken + Rice")),
     ).toBe(true);
+    const week3Tuesday = plan.find((d) => d.date === "2026-07-28")!;
+    expect(
+      week3Tuesday.tasks.some((t) => t.label.includes("Egg Curry + Rice")),
+    ).toBe(true);
+    const week4Tuesday = plan.find((d) => d.date === "2026-08-04")!;
+    expect(
+      week4Tuesday.tasks.some((t) =>
+        t.label.includes("Chicken Ularthiyathu + Rice"),
+      ),
+    ).toBe(true);
+  });
+
+  it("attaches recipes to every meal-prep task", () => {
+    const prepTasks = plan.flatMap((d) =>
+      d.tasks.filter((t) => t.type === "mealPrep"),
+    );
+    expect(prepTasks.length).toBeGreaterThan(0);
+    for (const t of prepTasks) {
+      expect(t.recipes && t.recipes.length).toBeGreaterThan(0);
+      for (const recipe of t.recipes!) {
+        expect(recipe.ingredients.length).toBeGreaterThan(0);
+        expect(recipe.steps.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("gives every meal week a buy list", () => {
+    for (const week of Object.values(MEAL_WEEKS)) {
+      expect(week.buyList.length).toBeGreaterThan(0);
+    }
   });
 
   it("overrides trek day with a single trek task", () => {
@@ -90,6 +121,19 @@ describe("generatePlan", () => {
     expect(weekNumberFor("2026-07-19")).toBe(1);
     expect(weekNumberFor("2026-07-20")).toBe(2);
     expect(weekNumberFor(TREK_DATE)).toBe(5);
+  });
+});
+
+describe("edit validation", () => {
+  it("allows editing today and the past, never the future", () => {
+    expect(canEditDay("2026-07-15", "2026-07-15")).toBe(true);
+    expect(canEditDay("2026-07-15", "2026-07-20")).toBe(true);
+    expect(canEditDay("2026-07-16", "2026-07-15")).toBe(false);
+    expect(canEditDay(TREK_DATE, "2026-07-15")).toBe(false);
+  });
+
+  it("extracts the day from a task id", () => {
+    expect(taskDate("2026-07-16:3km-run")).toBe("2026-07-16");
   });
 });
 

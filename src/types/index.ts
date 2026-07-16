@@ -22,12 +22,20 @@ export interface RunMeta {
   qualifying: boolean;
 }
 
+export interface Recipe {
+  name: string;
+  ingredients: string[];
+  steps: string[];
+}
+
 export interface PlanTask {
   /** Stable id: `${dateKey}:${slug}` — safe to persist. */
   id: string;
   type: TaskType;
   label: string;
   run?: RunMeta;
+  /** Quick recipes attached to meal-prep tasks. */
+  recipes?: Recipe[];
 }
 
 export interface PlanDay {
@@ -43,11 +51,12 @@ export interface PlanDay {
   isTrekDay: boolean;
 }
 
-export type MealWeekId = "A" | "B";
+export type MealWeekId = "A" | "B" | "C" | "D";
 
 export interface MealWeekPlan {
   id: MealWeekId;
   label: string;
+  emoji: string;
   /** Dishes prepped on Monday evening. */
   mondayPrep: string[];
   /** Dishes prepped on Wednesday evening. */
@@ -59,6 +68,8 @@ export interface MealWeekPlan {
     thursday: string;
     friday: string;
   };
+  /** Groceries to pick up before the week starts. */
+  buyList: string[];
 }
 
 /** taskId -> ISO timestamp of completion. */

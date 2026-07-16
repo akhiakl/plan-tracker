@@ -12,7 +12,7 @@ import {
 } from "react";
 import { PROFILE } from "@/data/profile";
 import { evaluateAchievements } from "@/lib/achievements";
-import { daysUntilTrek, toDateKey } from "@/lib/plan";
+import { canEditDay, daysUntilTrek, taskDate, toDateKey } from "@/lib/plan";
 import {
   calcStreak,
   countQualifyingRuns,
@@ -134,6 +134,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const toggleTask = useCallback(
     (taskId: string) => {
+      // Validation: future days are locked — you can't tick ahead.
+      if (!canEditDay(taskDate(taskId), today)) return;
       const next = { ...completions };
       if (next[taskId]) {
         delete next[taskId];
@@ -144,7 +146,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       void repos.current.progress.saveCompletions(next);
       checkAchievements(next, weight);
     },
-    [completions, checkAchievements, weight],
+    [completions, checkAchievements, weight, today],
   );
 
   const setWeight = useCallback(

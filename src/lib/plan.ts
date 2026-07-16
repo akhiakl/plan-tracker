@@ -8,8 +8,10 @@ import {
 import {
   MEAL_WEEKS,
   PLAN_START,
+  RECIPES,
   SATURDAY_EFFORTS,
   THURSDAY_RUNS,
+  TRACKING_START,
   TREK_DATE,
 } from "@/data/plan-config";
 import type { MealWeekId, PlanDay, PlanTask, TaskType } from "@/types";
@@ -44,8 +46,19 @@ export function weekNumberFor(dateKey: string, planStart = PLAN_START): number {
   );
 }
 
+const MEAL_ROTATION: MealWeekId[] = ["A", "B", "C", "D"];
+
+/** 4-week rotation: A → B → C → D, then back to A (week 5 = trek week). */
 export function mealWeekFor(weekNumber: number): MealWeekId {
-  return weekNumber % 2 === 1 ? "A" : "B";
+  return MEAL_ROTATION[(weekNumber - 1) % MEAL_ROTATION.length];
+}
+
+/** Meal-prep task for a set of dishes, with their recipes attached. */
+function prepTask(dateKey: string, dishes: string[]): PlanTask {
+  return {
+    ...task(dateKey, "mealPrep", `Meal Prep · ${dishes.join(" + ")}`),
+    recipes: dishes.map((d) => RECIPES[d]).filter(Boolean),
+  };
 }
 
 function clampWeek<T>(table: Record<number, T>, week: number): T {
@@ -66,7 +79,7 @@ function buildTasks(
         tasks: [
           task(dateKey, "travel", "Travel to Apartment"),
           task(dateKey, "walk", "20 Min Walk"),
-          task(dateKey, "mealPrep", `Meal Prep · ${meals.mondayPrep.join(" + ")}`),
+          prepTask(dateKey, meals.mondayPrep),
         ],
       };
     case 2: // Tuesday
@@ -92,7 +105,7 @@ function buildTasks(
           task(dateKey, "stairs", "Lunch Stair Session"),
           task(dateKey, "walk", "30 Min Walk"),
           task(dateKey, "meal", `Lunch · ${meals.lunches.wednesday}`),
-          task(dateKey, "mealPrep", `Meal Prep · ${meals.wednesdayPrep.join(" + ")}`),
+          prepTask(dateKey, meals.wednesdayPrep),
         ],
       };
     case 4: {
@@ -152,12 +165,15 @@ function buildTasks(
 }
 
 /**
- * Generates the full static plan from `planStart` through `trekDate`
- * (inclusive). Trek day overrides the normal weekday template.
+ * Generates the static plan through `trekDate` (inclusive). Week numbering
+ * is anchored to `planStart` (a Monday), but days before `trackingStart`
+ * are omitted entirely — they were never trackable. Trek day overrides the
+ * normal weekday template.
  */
 export function generatePlan(
   planStart = PLAN_START,
   trekDate = TREK_DATE,
+  trackingStart = TRACKING_START,
 ): PlanDay[] {
   const start = parseISO(planStart);
   const totalDays = differenceInCalendarDays(parseISO(trekDate), start) + 1;
@@ -166,6 +182,7 @@ export function generatePlan(
   for (let i = 0; i < totalDays; i++) {
     const date = addDays(start, i);
     const dateKey = toDateKey(date);
+    if (dateKey < trackingStart) continue;
     const week = Math.floor(i / 7) + 1;
     const mealWeek = mealWeekFor(week);
     const isTrekDay = dateKey === trekDate;
@@ -191,4 +208,17 @@ export function generatePlan(
 
 export function daysUntilTrek(today: string, trekDate = TREK_DATE): number {
   return Math.max(0, differenceInCalendarDays(parseISO(trekDate), parseISO(today)));
+}
+
+/** Extracts the yyyy-MM-dd date key embedded in a task id. */
+export function taskDate(taskId: string): string {
+  return taskId.slice(0, 10);
+}
+
+/**
+ * Validation: a day is editable only once it has arrived. Future days are
+ * locked — no ticking ahead.
+ */
+export function canEditDay(dateKey: string, today: string): boolean {
+  return dateKey <= today;
 }

@@ -16,7 +16,7 @@ import type { CompletionMap, PlanDay } from "@/types";
 const plan = generatePlan();
 
 function completeDay(day: PlanDay, map: CompletionMap = {}): CompletionMap {
-  for (const t of day.tasks) map[t.id] = "2026-07-14T10:00:00.000Z";
+  for (const t of day.tasks) map[t.id] = "2026-07-15T10:00:00.000Z";
   return map;
 }
 
@@ -28,27 +28,27 @@ function dayFor(date: string): PlanDay {
 
 describe("dayCompletionPct", () => {
   it("is 0 with no completions", () => {
-    expect(dayCompletionPct(dayFor("2026-07-14"), {})).toBe(0);
+    expect(dayCompletionPct(dayFor("2026-07-15"), {})).toBe(0);
   });
 
   it("rounds partial completion", () => {
-    const day = dayFor("2026-07-14"); // Tuesday: 5 tasks
+    const day = dayFor("2026-07-15"); // Wednesday: 5 tasks
     const map: CompletionMap = { [day.tasks[0].id]: "x", [day.tasks[1].id]: "x" };
     expect(dayCompletionPct(day, map)).toBe(40);
   });
 
   it("is 100 when everything is done", () => {
-    const day = dayFor("2026-07-14");
+    const day = dayFor("2026-07-15");
     expect(dayCompletionPct(day, completeDay(day))).toBe(100);
   });
 });
 
 describe("overallCompletionPct", () => {
   it("only counts elapsed days", () => {
-    const day1 = dayFor("2026-07-13");
+    const day1 = dayFor("2026-07-15");
     const map = completeDay(day1);
     // On day 1, everything done → 100% even though the rest of the plan is empty.
-    expect(overallCompletionPct(plan, map, "2026-07-13")).toBe(100);
+    expect(overallCompletionPct(plan, map, "2026-07-15")).toBe(100);
     // Later, unfinished days drag it down.
     expect(overallCompletionPct(plan, map, "2026-07-20")).toBeLessThan(100);
   });
@@ -61,34 +61,34 @@ describe("calcStreak", () => {
 
   it("counts consecutive fully-completed days ending today", () => {
     const map: CompletionMap = {};
-    completeDay(dayFor("2026-07-13"), map);
-    completeDay(dayFor("2026-07-14"), map);
     completeDay(dayFor("2026-07-15"), map);
-    expect(calcStreak(plan, map, "2026-07-15")).toBe(3);
+    completeDay(dayFor("2026-07-16"), map);
+    completeDay(dayFor("2026-07-17"), map);
+    expect(calcStreak(plan, map, "2026-07-17")).toBe(3);
   });
 
   it("does not break on an in-progress today", () => {
     const map: CompletionMap = {};
-    completeDay(dayFor("2026-07-13"), map);
-    completeDay(dayFor("2026-07-14"), map);
-    expect(calcStreak(plan, map, "2026-07-15")).toBe(2);
+    completeDay(dayFor("2026-07-15"), map);
+    completeDay(dayFor("2026-07-16"), map);
+    expect(calcStreak(plan, map, "2026-07-17")).toBe(2);
   });
 
   it("breaks on a missed day", () => {
     const map: CompletionMap = {};
-    completeDay(dayFor("2026-07-13"), map);
-    // 14th missed entirely.
     completeDay(dayFor("2026-07-15"), map);
-    expect(calcStreak(plan, map, "2026-07-15")).toBe(1);
+    // 16th missed entirely.
+    completeDay(dayFor("2026-07-17"), map);
+    expect(calcStreak(plan, map, "2026-07-17")).toBe(1);
   });
 
   it("breaks on a partially-completed past day", () => {
     const map: CompletionMap = {};
-    completeDay(dayFor("2026-07-13"), map);
-    const tue = dayFor("2026-07-14");
-    map[tue.tasks[0].id] = "x"; // partial
     completeDay(dayFor("2026-07-15"), map);
-    expect(calcStreak(plan, map, "2026-07-15")).toBe(1);
+    const thu = dayFor("2026-07-16");
+    map[thu.tasks[0].id] = "x"; // partial
+    completeDay(dayFor("2026-07-17"), map);
+    expect(calcStreak(plan, map, "2026-07-17")).toBe(1);
   });
 });
 
@@ -127,10 +127,10 @@ describe("timed & distance helpers", () => {
 describe("countStairSessions", () => {
   it("counts completed stair tasks by week, month, and total", () => {
     const map: CompletionMap = {};
-    // Tuesday 14 Jul: 1 stair task. Wednesday 15 Jul: 2 stair tasks.
-    const tue = dayFor("2026-07-14");
+    // Wednesday 15 Jul: 2 stair tasks. Friday 17 Jul: 2 stair tasks.
     const wed = dayFor("2026-07-15");
-    for (const t of [...tue.tasks, ...wed.tasks]) {
+    const fri = dayFor("2026-07-17");
+    for (const t of [...wed.tasks, ...fri.tasks]) {
       if (t.type === "stairs") map[t.id] = "x";
     }
     // Next week's Tuesday too.
@@ -138,9 +138,9 @@ describe("countStairSessions", () => {
     map[nextTue.tasks.find((t) => t.type === "stairs")!.id] = "x";
 
     const stats = countStairSessions(plan, map, "2026-07-15");
-    expect(stats.thisWeek).toBe(3);
-    expect(stats.thisMonth).toBe(4);
-    expect(stats.total).toBe(4);
+    expect(stats.thisWeek).toBe(4);
+    expect(stats.thisMonth).toBe(5);
+    expect(stats.total).toBe(5);
   });
 
   it("counts nothing when nothing is done", () => {
@@ -158,15 +158,15 @@ describe("dayStatus", () => {
   it("classifies days relative to today", () => {
     expect(dayStatus(dayFor("2026-07-20"), {}, today)).toBe("today");
     expect(dayStatus(dayFor("2026-07-25"), {}, today)).toBe("future");
-    expect(dayStatus(dayFor("2026-07-14"), {}, today)).toBe("missed");
+    expect(dayStatus(dayFor("2026-07-15"), {}, today)).toBe("missed");
 
-    const done = completeDay(dayFor("2026-07-14"));
-    expect(dayStatus(dayFor("2026-07-14"), done, today)).toBe("complete");
+    const done = completeDay(dayFor("2026-07-15"));
+    expect(dayStatus(dayFor("2026-07-15"), done, today)).toBe("complete");
 
     const partial: CompletionMap = {
-      [dayFor("2026-07-14").tasks[0].id]: "x",
+      [dayFor("2026-07-15").tasks[0].id]: "x",
     };
-    expect(dayStatus(dayFor("2026-07-14"), partial, today)).toBe("partial");
+    expect(dayStatus(dayFor("2026-07-15"), partial, today)).toBe("partial");
   });
 
   it("marks trek day with trek status while upcoming", () => {
